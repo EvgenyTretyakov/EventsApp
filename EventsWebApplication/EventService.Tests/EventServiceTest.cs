@@ -1,49 +1,74 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using System.ComponentModel.DataAnnotations;
 
-using EventsWebApplication.Models;
-using WebApp = EventsWebApplication;
+using EventsWebApplication.DataAccess;
 using EventsWebApplication.Exceptions;
+using EventsWebApplication.Models;
+using EventsWebApplication.Services;
 using EventsWebApplication.Services.Interfaces;
+using WebApp = EventsWebApplication;
 
 
 namespace EventService.Tests
 {
-    public class EventServiceTest
+    public class EventServiceTest : IDisposable
     {
+        private readonly IServiceScope _scope;
+        private readonly ServiceProvider _serviceProvider;
+
         private IEventService _eventService;
 
         public static IEnumerable<Event> TestData()
         {
             return
             [
-                new Event { Id = Guid.Parse("077c6978-9d5f-4e34-926a-15b003327115"), Title = "Event1", Description = string.Empty, StartAt = DateTime.Now, EndAt = DateTime.Now.AddDays(2), TotalSeats = 1 },
-                new Event { Title = "Event2", Description = string.Empty, StartAt = DateTime.Now.AddDays(1), EndAt = DateTime.Now.AddDays(3), TotalSeats = 1 },
-                new Event { Id = Guid.Parse("177c6978-9d5f-4e34-926a-15b003327115"), Title = "Event3", Description = string.Empty, StartAt = DateTime.Now.AddDays(2), EndAt = DateTime.Now.AddDays(4), TotalSeats = 1 },
-                new Event { Title = "Event4", Description = string.Empty, StartAt = DateTime.Now.AddDays(3), EndAt = DateTime.Now.AddDays(5), TotalSeats = 1 },
+                new Event ( Guid.Parse("077c6978-9d5f-4e34-926a-15b003327115"), "Event1", string.Empty, DateTime.Now, DateTime.Now.AddDays(2), 1, 1 ),
+                new Event ( Guid.Empty, "Event2", string.Empty, DateTime.Now.AddDays(1), DateTime.Now.AddDays(3), 1, 1 ),
+                new Event ( Guid.Parse("177c6978-9d5f-4e34-926a-15b003327115"), "Event3", string.Empty, DateTime.Now.AddDays(2), DateTime.Now.AddDays(4), 1, 1 ),
+                new Event ( Guid.Empty, "Event4", string.Empty, DateTime.Now.AddDays(3), DateTime.Now.AddDays(5), 1, 1 ),
             ];
         }
 
         public EventServiceTest()
         {
-            _eventService = new WebApp.Services.EventService();
+            var dbName = Guid.NewGuid().ToString();
+            var services = new ServiceCollection();
+
+            services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(dbName));
+            services.AddScoped<IEventService, WebApp.Services.EventService>();
+            services.AddScoped<IBookingService, BookingService>();
+
+            _serviceProvider = services.BuildServiceProvider();
+            _scope = _serviceProvider.CreateScope();
+
+            _eventService = _scope.ServiceProvider.GetRequiredService<IEventService>();
+        }
+
+        public void Dispose()
+        {
+            _scope.Dispose();
+            _serviceProvider.Dispose();
         }
 
         [Fact]
         [Trait("Category", "Success")]
-        public void Create_Event_Success()
+        public async Task Create_Event_Success()
         {
             //Arrange
             var newEvent = new Event
-            {
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1
-            };
+            (
+                Guid.NewGuid(),
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                1,
+                1
+            );
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
 
             //Assert
             Assert.Equal("Event1", _eventService.GetAll(null, null, null).Items?.FirstOrDefault()?.Title);
@@ -51,21 +76,23 @@ namespace EventService.Tests
 
         [Fact]
         [Trait("Category", "Success")]
-        public void Get_AllEvents_Success()
+        public async Task Get_AllEvents_Success()
         {
             //Arrange
             var allEventsCount = 1;
 
             //Act
-            _eventService.Add(
+            await _eventService.AddAsync(
                 new Event
-                {
-                    Title = "Event1",
-                    Description = string.Empty,
-                    StartAt = DateTime.Now,
-                    EndAt = DateTime.Now.AddDays(3),
-                    TotalSeats = 1
-                });
+                (
+                    Guid.NewGuid(),
+                    "Event1",
+                    string.Empty,
+                    DateTime.Now,
+                    DateTime.Now.AddDays(3),
+                    1,
+                    1
+                ));
             var resultCount = _eventService.GetAll(null, null, null).TotalItems;
 
             //Assert
@@ -74,22 +101,23 @@ namespace EventService.Tests
 
         [Fact]
         [Trait("Category", "Success")]
-        public void Get_EventById_Success()
+        public async Task Get_EventById_Success()
         {
             //Arrange
             var eventId = Guid.NewGuid();
             var eventNew = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                1,
+                1
+            );
 
             //Act
-            _eventService.Add(eventNew);
+            await _eventService.AddAsync(eventNew);
             var eventData = _eventService.GetEvent(eventId);
 
             //Assert
@@ -98,23 +126,24 @@ namespace EventService.Tests
 
         [Fact]
         [Trait("Category", "Success")]
-        public void Update_Event_Success()
+        public async Task Update_Event_Success()
         {
             //Arrange
             var eventId = Guid.NewGuid();
             var eventTest = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                1,
+                1
+            );
             var newTitle = "Event11";
 
             //Act
-            _eventService.Add(eventTest);
+            await _eventService.AddAsync(eventTest);
             
             eventTest.Title = newTitle;
             _eventService.Update(eventId, eventTest);
@@ -127,23 +156,24 @@ namespace EventService.Tests
 
         [Fact]
         [Trait("Category", "Success")]
-        public void Delete_Event_Success()
+        public async Task Delete_Event_Success()
         {
             //Arrange
             var eventId = Guid.NewGuid();
             var eventTest = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                1,
+                1
+            );
 
             //Act
-            _eventService.Add(eventTest);
-            _eventService.Delete(eventId);
+            await _eventService.AddAsync(eventTest);
+            await _eventService.DeleteAsync(eventId);
 
             //Assert
             Assert.Throws<NotFoundException>(() => _eventService.GetEvent(eventId));
@@ -151,29 +181,33 @@ namespace EventService.Tests
 
         [Fact]
         [Trait("Category", "Success")]
-        public void Filter_ByTitle_Success()
+        public async Task Filter_ByTitle_Success()
         {
             //Arrange
             var event1 = new Event
-            {
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1
-            };
+            (
+                Guid.NewGuid(),
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                1,
+                1
+            );
             var event2 = new Event
-            {
-                Title = "Event2",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1
-            };
+            (
+                Guid.NewGuid(),
+                "Event2",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                1,
+                1
+            );
 
             //Act
-            _eventService.Add(event1);
-            _eventService.Add(event2);
+            await _eventService.AddAsync(event1);
+            await _eventService.AddAsync(event2);
             var result = _eventService.GetAll("Event1", null, null).Items;
 
             //Assert
@@ -182,31 +216,35 @@ namespace EventService.Tests
 
         [Fact]
         [Trait("Category", "Success")]
-        public void Filter_ByDates_Success()
+        public async Task Filter_ByDates_Success()
         {
             //Arrange
             var event1StartAt = DateTime.Now;
             var event2EndAt = DateTime.Now.AddDays(3);
             var event1 = new Event
-            {
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = event1StartAt,
-                EndAt = DateTime.Now.AddDays(2),
-                TotalSeats = 1
-            };
+            (
+                Guid.NewGuid(),
+                "Event1",
+                string.Empty,
+                event1StartAt,
+                DateTime.Now.AddDays(2),
+                1,
+                1
+            );
             var event2 = new Event
-            {
-                Title = "Event2",
-                Description = string.Empty,
-                StartAt = DateTime.Now.AddDays(1),
-                EndAt = event2EndAt,
-                TotalSeats = 1
-            };
+            (
+                Guid.NewGuid(),
+                "Event2",
+                string.Empty,
+                DateTime.Now.AddDays(1),
+                event2EndAt,
+                1,
+                1
+            );
 
             //Act
-            _eventService.Add(event1);
-            _eventService.Add(event2);
+            await _eventService.AddAsync(event1);
+            await _eventService.AddAsync(event2);
             var result1 = _eventService.GetAll(null, event1StartAt, null).Items;
             var result2 = _eventService.GetAll(null, null, event2EndAt).Items;
 
@@ -219,14 +257,14 @@ namespace EventService.Tests
         [InlineData(1, 2)]
         [InlineData(2, 2)]
         [Trait("Category", "Success")]
-        public void Get_PagedEvents_Success(int pageNumber, int pageSize)
+        public async Task Get_PagedEvents_Success(int pageNumber, int pageSize)
         {
             //Arrange
 
             //Act
             foreach (var item in TestData())
             {
-                _eventService.Add(item);
+                await _eventService.AddAsync(item);
             }
             var result = _eventService.GetAll(null, null, null, pageNumber, pageSize).Items;
 
@@ -236,7 +274,7 @@ namespace EventService.Tests
 
         [Fact]
         [Trait("Category", "Unsuccess")]
-        public void Get_NotExistEvent_Unsuccess()
+        public async Task Get_NotExistEvent_Unsuccess()
         {
             //Arrange
             var id = Guid.NewGuid();
@@ -244,7 +282,7 @@ namespace EventService.Tests
             //Act
             foreach (var item in TestData())
             {
-                _eventService.Add(item);
+                await _eventService.AddAsync(item);
             }
             var result = _eventService.GetAll(null, null, null).Items?.FirstOrDefault(x => x.Id == id);
 
@@ -254,23 +292,24 @@ namespace EventService.Tests
 
         [Fact]
         [Trait("Category", "Unsuccess")]
-        public void Update_Event_Unsuccess()
+        public async Task Update_Event_Unsuccess()
         {
             //Arrange
             var eventId = Guid.NewGuid();
             var eventTest = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                1,
+                1
+            );
             var newTitle = "Event11";
 
             //Act
-            _eventService.Add(eventTest);
+            await _eventService.AddAsync(eventTest);
 
             eventTest.Title = newTitle;
 
@@ -280,73 +319,81 @@ namespace EventService.Tests
 
         [Fact]
         [Trait("Category", "Unsuccess")]
-        public void Create_Event_Unsuccess()
+        public async Task Create_Event_Unsuccess()
         {
             //Arrange
             var date = DateTime.Now;
             var newEvent = new Event
-            {
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = date.AddDays(1),
-                EndAt = date
-            };
+            (
+                Guid.NewGuid(),
+                "Event1",
+                string.Empty,
+                date.AddDays(1),
+                date,
+                1,
+                1
+            );
 
             //Act & Assert
-            Assert.Throws<ValidationException>(() => _eventService.Add(newEvent));
+            await Assert.ThrowsAsync<ValidationException>(async () => await _eventService.AddAsync(newEvent));
         }
 
         [Fact]
         [Trait("Category", "Unsuccess")]
-        public void Create_SameEvent_Unsuccess()
+        public async Task Create_SameEvent_Unsuccess()
         {
             //Arrange
             var date = DateTime.Now;
             var newEvent = new Event
-            {
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = date,
-                EndAt = date.AddDays(3),
-                TotalSeats = 1
-            };
+            (
+                Guid.NewGuid(),
+                "Event1",
+                string.Empty,
+                date,
+                date.AddDays(3),
+                1,
+                1
+            );
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
 
             //Assert
-            Assert.Throws<ValidationException>(() => _eventService.Add(newEvent));
+            await Assert.ThrowsAsync<ValidationException>(async () => await _eventService.AddAsync(newEvent));
         }
 
         [Fact]
         [Trait("Category", "Unsuccess")]
-        public void Update_EventWithInncorrectData_Unsuccess()
+        public async Task Update_EventWithInncorrectData_Unsuccess()
         {
             //Arrange
             var eventId = Guid.NewGuid();
             var eventAdd = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                1,
+                1
+            );
             var eventUpdate = new Event
-            {
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(-3),
-                TotalSeats = 1
-            };
+            (
+                Guid.NewGuid(),
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(-3),
+                1,
+                1
+            );
 
             //Act
-            _eventService.Add(eventAdd);
+            await _eventService.AddAsync(eventAdd);
 
             //Assert
-            Assert.Throws<ValidationException>(() => _eventService.Update(eventId, eventUpdate));
+            await Assert.ThrowsAsync<ValidationException>(async () => _eventService.Update(eventId, eventUpdate));
         }
     }
 }

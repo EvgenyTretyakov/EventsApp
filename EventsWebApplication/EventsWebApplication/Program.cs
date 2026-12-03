@@ -1,14 +1,23 @@
+using System.Reflection;
+using Microsoft.EntityFrameworkCore;
+
 using EventsWebApplication;
 using EventsWebApplication.Services;
+using EventsWebApplication.DataAccess;
 using EventsWebApplication.Services.Interfaces;
-using System.Reflection;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
+var connectionString = builder.Configuration.GetConnectionString("Default")
+    ?? throw new InvalidOperationException("Connection string 'Default' not found.");
+
+// Add DbContext(postgres)
+builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+
 // Add services to the container.
-builder.Services.AddSingleton<IEventService, EventService>();
-builder.Services.AddSingleton<IBookingQueue, BookingQueue>();
-builder.Services.AddSingleton<IBookingService, BookingService>();
+builder.Services.AddScoped<IEventService, EventService>();
+builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddHostedService<BookingProcessService>();
 
 builder.Services.AddControllers();
@@ -22,6 +31,12 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.EnsureCreated();
+}
 
 app.UseMiddleware<GlobalExceptionHandlingMiddleware>();
 app.UseHttpsRedirection();

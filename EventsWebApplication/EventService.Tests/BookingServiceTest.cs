@@ -1,31 +1,55 @@
-﻿using EventsWebApplication.Enums;
+﻿using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+using EventsWebApplication.DataAccess;
+using EventsWebApplication.Enums;
 using EventsWebApplication.Exceptions;
 using EventsWebApplication.Models;
 using EventsWebApplication.Services;
 using EventsWebApplication.Services.Interfaces;
-using Microsoft.Extensions.Logging;
-using System.Collections.Concurrent;
+
 using WebApp = EventsWebApplication;
 
 namespace EventService.Tests
 {
-    public class BookingServiceTest
+    public class BookingServiceTest : IDisposable
     {
-        private ILogger<BookingProcessService> _logger;
+        private readonly IServiceScope _scope;
+        private readonly ServiceProvider _serviceProvider;
+
         private IEventService _eventService;
         private IBookingService _bookingService;
-        private IBookingQueue _bookingQueue;
-        private WebApp.Services.BookingProcessService _bookingProcessService;
+        private BookingProcessService _bookingProcessService;
 
         public BookingServiceTest()
         {
-            var loggerFactory = LoggerFactory.Create(builder => builder.AddDebug());
+            var dbName = Guid.NewGuid().ToString();
+            var services = new ServiceCollection();
 
-            _logger = loggerFactory.CreateLogger<BookingProcessService>();
-            _eventService = new WebApp.Services.EventService();
-            _bookingQueue = new WebApp.Services.BookingQueue();
-            _bookingService = new WebApp.Services.BookingService(_eventService, _bookingQueue);
-            _bookingProcessService = new WebApp.Services.BookingProcessService(_bookingQueue, _eventService, _logger);
+            services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(dbName));
+
+            services.AddScoped<IEventService, WebApp.Services.EventService>();
+            services.AddScoped<IBookingService, BookingService>();
+            services.AddSingleton<BookingProcessService>();
+
+            _serviceProvider = services.BuildServiceProvider();
+            _scope = _serviceProvider.CreateScope();
+
+            _eventService = _scope.ServiceProvider.GetRequiredService<IEventService>();
+            _bookingService = _scope.ServiceProvider.GetRequiredService<IBookingService>();
+
+            var loggerFactory = LoggerFactory.Create(builder => builder.AddDebug());
+            var logger = loggerFactory.CreateLogger<BookingProcessService>();
+            var scopeFactory = _scope.ServiceProvider.GetRequiredService<IServiceScopeFactory>();
+            _bookingProcessService = new BookingProcessService(scopeFactory, logger);
+        }
+
+        public void Dispose()
+        {
+            _scope.Dispose();
+            _serviceProvider.Dispose();
         }
 
         [Fact]
@@ -35,18 +59,18 @@ namespace EventService.Tests
             //Arrange
             var eventId = Guid.NewGuid();
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1,
-                AvailableSeats = 1
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                1,
+                1
+            );
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
             var newBooking = await _bookingService.CreateBookingAsync(eventId);
             var booking = await _bookingService.GetBookingByIdAsync(newBooking.Id);
 
@@ -60,19 +84,20 @@ namespace EventService.Tests
         {
             //Arrange
             var eventId = Guid.NewGuid();
+            var seatsCount = 2;
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 2
-            };
-            newEvent.AvailableSeats = newEvent.TotalSeats;
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                seatsCount,
+                seatsCount
+            );
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
             var newBooking1 = await _bookingService.CreateBookingAsync(eventId);
             var newBooking2 = await _bookingService.CreateBookingAsync(eventId);
 
@@ -86,19 +111,20 @@ namespace EventService.Tests
         {
             //Arrange
             var eventId = Guid.NewGuid();
+            var seatsCount = 2;
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 2
-            };
-            newEvent.AvailableSeats = newEvent.TotalSeats;
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                seatsCount,
+                seatsCount
+            );
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
             var newBooking1 = await _bookingService.CreateBookingAsync(eventId);
             var newBooking2 = await _bookingService.CreateBookingAsync(eventId);
 
@@ -112,19 +138,20 @@ namespace EventService.Tests
         {
             //Arrange
             var eventId = Guid.NewGuid();
+            var seatsCount = 2;
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 2,
-                AvailableSeats = 2
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                seatsCount,
+                seatsCount
+            );
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
             var newBooking = await _bookingService.CreateBookingAsync(eventId);
             var booking = await _bookingService.GetBookingByIdAsync(newBooking.Id);
 
@@ -139,19 +166,20 @@ namespace EventService.Tests
         {
             //Arrange
             var eventId = Guid.NewGuid();
+            var seatsCount = 1;
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1,
-                AvailableSeats = 1
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                seatsCount,
+                seatsCount
+            );
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
             var booking = await _bookingService.CreateBookingAsync(eventId);
             var id = booking.Id;
             var status1 = booking.Status;
@@ -174,19 +202,20 @@ namespace EventService.Tests
         {
             //Arrange
             var eventId = Guid.NewGuid();
+            var seatsCount = 3;
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 3
-            };
-            newEvent.AvailableSeats = newEvent.TotalSeats;
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                seatsCount,
+                seatsCount
+            );
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
             var booking = await _bookingService.CreateBookingAsync(eventId);
             var evnt = _eventService.GetEvent(eventId);
 
@@ -200,19 +229,20 @@ namespace EventService.Tests
         {
             //Arrange
             var eventId = Guid.NewGuid();
+            var seatsCount = 1;
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1,
-                AvailableSeats = 1
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                seatsCount,
+                seatsCount
+            );
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
             var booking = await _bookingService.CreateBookingAsync(eventId);
             booking.Confirm();
 
@@ -229,18 +259,18 @@ namespace EventService.Tests
             var eventId = Guid.NewGuid();
             var seatsCount = 1;
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = seatsCount,
-                AvailableSeats = seatsCount
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                seatsCount,
+                seatsCount
+            );
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
             var booking = new Booking(_eventService);
             var bookingCreated = await _bookingService.CreateBookingAsync(eventId);
 
@@ -266,18 +296,18 @@ namespace EventService.Tests
             var eventId = Guid.NewGuid();
             var seatsCount = 1;
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = seatsCount,
-                AvailableSeats = seatsCount
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                seatsCount,
+                seatsCount
+            );
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
             var booking = new Booking(_eventService);
             var bookingCreated = await _bookingService.CreateBookingAsync(eventId);
 
@@ -303,26 +333,29 @@ namespace EventService.Tests
             var eventId = Guid.NewGuid();
             var seatsCount = 5;
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = seatsCount,
-                AvailableSeats = seatsCount
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                seatsCount,
+                seatsCount
+            );
             var bookingCount = 0;
             var exceptionCount = 0;
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
             await Parallel.ForAsync(0, 20, async(i, token) =>
             {
                 await Task.Delay(1000);
                 try
                 {
-                    await _bookingService.CreateBookingAsync(eventId);
+                    using var scope = _serviceProvider.CreateScope();
+                    var bookingService = scope.ServiceProvider.GetRequiredService<IBookingService>();
+
+                    await bookingService.CreateBookingAsync(eventId);
                     Interlocked.Increment(ref bookingCount);
                 }
                 catch (NoAvailableSeatsException ex)
@@ -345,24 +378,27 @@ namespace EventService.Tests
             var eventId = Guid.NewGuid();
             var seatsCount = 10;
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = seatsCount,
-                AvailableSeats = seatsCount
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                seatsCount,
+                seatsCount
+            );
             var list = new ConcurrentBag<Guid>();
 
             //Act
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
             await Parallel.ForAsync(0, 10, async (i, token) =>
             {
                 try
                 {
-                    var booking = await _bookingService.CreateBookingAsync(eventId);
+                    using var scope = _serviceProvider.CreateScope();
+                    var bookingService = scope.ServiceProvider.GetRequiredService<IBookingService>();
+
+                    var booking = await bookingService.CreateBookingAsync(eventId);
                     list.Add(booking.Id);
                 }
                 catch (Exception ex)
@@ -394,18 +430,19 @@ namespace EventService.Tests
             //Arrange
             var eventId = Guid.NewGuid();
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 1
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                1,
+                1
+            );
 
             //Act & Assert
-            _eventService.Add(newEvent);
-            _eventService.Delete(eventId);
+            await _eventService.AddAsync(newEvent);
+            await _eventService.DeleteAsync(eventId);
             await Assert.ThrowsAsync<NotFoundException>(async () => await _bookingService.CreateBookingAsync(eventId));
         }
 
@@ -430,18 +467,19 @@ namespace EventService.Tests
             //Arrange
             var eventId = Guid.NewGuid();
             var newEvent = new Event
-            {
-                Id = eventId,
-                Title = "Event1",
-                Description = string.Empty,
-                StartAt = DateTime.Now,
-                EndAt = DateTime.Now.AddDays(3),
-                TotalSeats = 2
-            };
+            (
+                eventId,
+                "Event1",
+                string.Empty,
+                DateTime.Now,
+                DateTime.Now.AddDays(3),
+                2,
+                0
+            );
 
             //Act
             newEvent.AvailableSeats = 0;
-            _eventService.Add(newEvent);
+            await _eventService.AddAsync(newEvent);
 
             //Assert
             await Assert.ThrowsAsync<NoAvailableSeatsException>(async () => await _bookingService.CreateBookingAsync(eventId));
