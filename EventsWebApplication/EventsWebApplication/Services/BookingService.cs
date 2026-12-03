@@ -1,46 +1,50 @@
-﻿using EventsWebApplication.Enums;
+﻿using Microsoft.EntityFrameworkCore;
+
+using EventsWebApplication.Enums;
 using EventsWebApplication.Models;
+using EventsWebApplication.DataAccess;
 using EventsWebApplication.Exceptions;
 using EventsWebApplication.Services.Interfaces;
+
 
 namespace EventsWebApplication.Services
 {
     public class BookingService : IBookingService
     {
         private readonly IEventService _eventService;
-        private readonly IBookingQueue _bookingQueue;
+        private readonly AppDbContext _context;
 
-        private readonly object _bookingLock = new object();
+        private readonly SemaphoreSlim _semaphore = new SemaphoreSlim(1, 1);
 
-        public BookingService(IEventService eventService, IBookingQueue bookingQueue)
+        public BookingService(IEventService eventService, AppDbContext context)
         {
             _eventService = eventService;
-            _bookingQueue = bookingQueue;
+            _context = context;
         }
 
         public async Task<Booking> CreateBookingAsync(Guid eventId)
         {
-            await Task.Delay(0);
-
             var evnt = _eventService.GetEvent(eventId);
             Booking newBooking = null;
 
-            lock (_bookingLock)
+            await _semaphore.WaitAsync();
+            
+            try
             {
                 if (!evnt.TryReserveSeats())
                 {
                     throw new NoAvailableSeatsException("No available seats for this event");
                 }
 
-                newBooking = new Booking
-                {
-                    Id = Guid.NewGuid(),
-                    EventId = evnt.Id,
-                    Status = BookingStatusEnum.Pending,
-                    CreatedAt = DateTime.Now
-                };
+                newBooking = new Booking(Guid.NewGuid(), evnt.Id, BookingStatusEnum.Pending, DateTime.Now);
 
-                _bookingQueue.Enqueue(newBooking);
+                _context.Events.Update(evnt);
+                await _context.Bookings.AddAsync(newBooking);
+                await _context.SaveChangesAsync();
+            }
+            finally
+            {
+                _semaphore.Release();
             }
             
             return newBooking;
@@ -48,9 +52,7 @@ namespace EventsWebApplication.Services
 
         public async Task<Booking?> GetBookingByIdAsync(Guid bookingId)
         {
-            await Task.Delay(0);
-
-            var booking = _bookingQueue.GetBooking(bookingId);
+            var booking = await _context.Bookings.FirstOrDefaultAsync(x => x.Id == bookingId);
 
             return booking != null ? booking : null;
         }
