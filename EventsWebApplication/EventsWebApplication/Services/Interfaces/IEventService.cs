@@ -9,8 +9,8 @@ namespace EventsWebApplication.Services.Interfaces
     {
         PagedResult<Event> GetAll(string? title, DateTime? from, DateTime? to, int? page = 1, int? pageSize = 10);
         Event GetEvent(Guid id);
-        void Add(Event newEvnt);
+        Task AddAsync(Event newEvnt);
         void Update(Guid id, Event evnt);
-        bool Delete(Guid id);
+        Task<bool> DeleteAsync(Guid id);
     }
 }

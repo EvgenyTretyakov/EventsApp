@@ -1,23 +1,24 @@
-﻿using EventsWebApplication.Models;
-using EventsWebApplication.Services.Interfaces;
+﻿using Microsoft.EntityFrameworkCore;
+
+using EventsWebApplication.Models;
+using EventsWebApplication.DataAccess;
+
 
 namespace EventsWebApplication.Services
 {
     public class BookingProcessService : BackgroundService
     {
-        private readonly IBookingQueue _bookingQueue;
-        private readonly IEventService _eventService;
+        private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<BookingProcessService> _logger;
 
         private readonly SemaphoreSlim _processingSemaphore = new(1, 1);
 
         public BookingProcessService(
-            IBookingQueue bookingQueue,
-            IEventService eventService,
-            ILogger<BookingProcessService> logger)
+            IServiceScopeFactory scopeFactory,
+            ILogger<BookingProcessService> logger
+            )
         {
-            _bookingQueue = bookingQueue;
-            _eventService = eventService;
+            _scopeFactory = scopeFactory;
             _logger = logger;
         }
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -26,9 +27,16 @@ namespace EventsWebApplication.Services
             {
                 try
                 {
-                    var pendingBookings = _bookingQueue.GetPending().ToList();
-                    var tasks = pendingBookings.Select(booking => ProcessBookingAsync(booking, stoppingToken));
-                    await Task.WhenAll(tasks);
+                    using (var scope = _scopeFactory.CreateScope())
+                    {
+                        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                        var pendingBookings = await context.Bookings
+                            .Where(x => x.Status == Enums.BookingStatusEnum.Pending).ToListAsync();
+                        var tasks = pendingBookings.Select(booking => ProcessBookingAsync(booking, stoppingToken));
+
+                        await Task.WhenAll(tasks);
+                    }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -50,15 +58,22 @@ namespace EventsWebApplication.Services
 
             await _processingSemaphore.WaitAsync(stoppingToken);
 
-            Event evnt = null;
+            Event? evnt = null;
 
             try
             {
-                evnt = _eventService.GetEvent(booking.EventId);
+                using (var scope = _scopeFactory.CreateScope())
+                {
+                    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-                booking.Confirm();
+                    evnt = context.Events.FirstOrDefault(x => x.Id == booking.EventId);
 
-                _bookingQueue.Update(booking);
+                    booking.Confirm();
+
+                    context.Bookings.Update(booking);
+                    await context.SaveChangesAsync();
+                }
+
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -66,13 +81,22 @@ namespace EventsWebApplication.Services
             }
             catch
             {
-                booking.Reject();
-                _bookingQueue.Update(booking);
-
-                if (evnt != null)
+                using (var scope = _scopeFactory.CreateScope())
                 {
-                    evnt.ReleaseSeats();
-                    _eventService.Update(evnt.Id, evnt);
+                    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                    booking.Reject();
+
+                    context.Bookings.Update(booking);
+                    await context.SaveChangesAsync();
+
+                    if (evnt != null)
+                    {
+                        evnt.ReleaseSeats();
+
+                        context.Events.Update(evnt);
+                        await context.SaveChangesAsync();
+                    }
                 }
 
                 _logger.LogInformation("Warning");

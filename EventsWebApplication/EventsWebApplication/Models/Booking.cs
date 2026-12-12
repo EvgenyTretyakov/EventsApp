@@ -7,8 +7,14 @@ namespace EventsWebApplication.Models
     {
         private readonly IEventService _eventService;
 
-        public Booking()
+        private Booking() { }
+
+        public Booking(Guid id, Guid eventId, BookingStatusEnum status, DateTime createdAt)
         {
+            Id = id;
+            EventId = eventId;
+            Status = status;
+            CreatedAt = createdAt;
         }
 
         public Booking(IEventService eventService)
@@ -21,6 +27,8 @@ namespace EventsWebApplication.Models
         public BookingStatusEnum Status { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? ProcessedAt { get; set; }
+
+        public Event Event { get; set; } // ссылка на событие
 
         public void Confirm()
         {
@@ -35,6 +43,11 @@ namespace EventsWebApplication.Models
 
             var evnt = _eventService?.GetEvent(EventId);
             evnt?.ReleaseSeats();
+
+            if (evnt != null)
+            {
+                _eventService?.Update(EventId, evnt);
+            }
         }
     }
 }

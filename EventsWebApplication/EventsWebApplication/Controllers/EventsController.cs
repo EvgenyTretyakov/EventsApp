@@ -66,19 +66,19 @@ namespace EventsWebApplication.Controllers
         /// </summary>
         /// <param name="evntDTO">Параметр объект события</param>
         [HttpPost]
-        public IActionResult AddEvent([FromBody] CreateEventDTO evntDTO)
+        public async Task<IActionResult> AddEvent([FromBody] CreateEventDTO evntDTO)
         {
-            var evnt = new Event
-            {
-                Id = Guid.NewGuid(),
-                Title = evntDTO.Title,
-                Description = evntDTO.Description,
-                StartAt = evntDTO.StartAt,
-                EndAt = evntDTO.EndAt,
-                TotalSeats = evntDTO.TotalSeats,
-                AvailableSeats = evntDTO.TotalSeats
-            };
-            _eventService.Add(evnt);
+            var evnt = new Event(
+                    Guid.NewGuid(),
+                    evntDTO.Title,
+                    evntDTO.Description,
+                    evntDTO.StartAt,
+                    evntDTO.EndAt,
+                    evntDTO.TotalSeats,
+                    evntDTO.TotalSeats
+                );
+
+            await _eventService.AddAsync(evnt);
 
             return Created();
         }
@@ -101,9 +101,9 @@ namespace EventsWebApplication.Controllers
         /// </summary>
         /// <param name="id">Параметр идентификатор события</param>
         [HttpDelete("{id:Guid}")]
-        public IActionResult DeleteEvnt(Guid id)
+        public async Task<IActionResult> DeleteEvnt(Guid id)
         {
-            _eventService.Delete(id);
+            await _eventService.DeleteAsync(id);
 
             return NoContent();
         }
