@@ -2,9 +2,9 @@
 
 using EventsWebApplication.Enums;
 using EventsWebApplication.Models;
-using EventsWebApplication.DataAccess;
 using EventsWebApplication.Exceptions;
 using EventsWebApplication.Services.Interfaces;
+using EventsWebApplication.Repositories.Interfaces;
 
 
 namespace EventsWebApplication.Services
@@ -12,14 +12,14 @@ namespace EventsWebApplication.Services
     public class BookingService : IBookingService
     {
         private readonly IEventService _eventService;
-        private readonly AppDbContext _context;
+        private readonly IBookingRepository _bookingRepository;
 
         private readonly SemaphoreSlim _semaphore = new SemaphoreSlim(1, 1);
 
-        public BookingService(IEventService eventService, AppDbContext context)
+        public BookingService(IEventService eventService, IBookingRepository bookingRepository)
         {
             _eventService = eventService;
-            _context = context;
+            _bookingRepository = bookingRepository;
         }
 
         public async Task<Booking> CreateBookingAsync(Guid eventId)
@@ -36,11 +36,11 @@ namespace EventsWebApplication.Services
                     throw new NoAvailableSeatsException("No available seats for this event");
                 }
 
-                newBooking = new Booking(Guid.NewGuid(), evnt.Id, BookingStatusEnum.Pending, DateTime.Now);
+                newBooking = new Booking(Guid.NewGuid(), evnt.Id, BookingStatusEnum.Pending, DateTime.UtcNow);
 
-                _context.Events.Update(evnt);
-                await _context.Bookings.AddAsync(newBooking);
-                await _context.SaveChangesAsync();
+                _eventService.Update(eventId, evnt);
+
+                await _bookingRepository.AddAsync(newBooking);
             }
             finally
             {
@@ -52,7 +52,7 @@ namespace EventsWebApplication.Services
 
         public async Task<Booking?> GetBookingByIdAsync(Guid bookingId)
         {
-            var booking = await _context.Bookings.FirstOrDefaultAsync(x => x.Id == bookingId);
+            var booking = await _bookingRepository.GetList().FirstOrDefaultAsync(x => x.Id == bookingId);
 
             return booking != null ? booking : null;
         }
