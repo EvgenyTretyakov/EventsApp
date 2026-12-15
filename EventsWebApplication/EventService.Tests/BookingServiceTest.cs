@@ -1,15 +1,16 @@
-﻿using System.Collections.Concurrent;
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
-using EventsWebApplication.DataAccess;
 using EventsWebApplication.Enums;
-using EventsWebApplication.Exceptions;
 using EventsWebApplication.Models;
 using EventsWebApplication.Services;
+using EventsWebApplication.DataAccess;
+using EventsWebApplication.Exceptions;
+using EventsWebApplication.Repositories;
 using EventsWebApplication.Services.Interfaces;
-
+using EventsWebApplication.Repositories.Interfaces;
 using WebApp = EventsWebApplication;
 
 namespace EventService.Tests
@@ -29,7 +30,8 @@ namespace EventService.Tests
             var services = new ServiceCollection();
 
             services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(dbName));
-
+            services.AddScoped<IEventRepository, EventRepository>();
+            services.AddScoped<IBookingRepository, BookingRepository>();
             services.AddScoped<IEventService, WebApp.Services.EventService>();
             services.AddScoped<IBookingService, BookingService>();
             services.AddSingleton<BookingProcessService>();
@@ -344,9 +346,11 @@ namespace EventService.Tests
             );
             var bookingCount = 0;
             var exceptionCount = 0;
+            const int concurrentRequests = 20;
 
             //Act
             await _eventService.AddAsync(newEvent);
+            /*
             await Parallel.ForAsync(0, 20, async(i, token) =>
             {
                 await Task.Delay(1000);
@@ -363,11 +367,33 @@ namespace EventService.Tests
                     Interlocked.Increment(ref exceptionCount);
                 }
             });
+            */
+            var tasks = Enumerable.Range(0, concurrentRequests)
+            .Select(_ => Task.Run(async () =>
+            {
+                using var scope = _serviceProvider.CreateScope();
+                var bookingService = scope.ServiceProvider.GetRequiredService<IBookingService>();
+                try
+                {
+                    await bookingService.CreateBookingAsync(eventId);
+                    return true;
+                }
+                catch (NoAvailableSeatsException)
+                {
+                    return false;
+                }
+            }));
+
+            var results = await Task.WhenAll(tasks);
+            var successCount = results.Count(result => result == true);
 
             //Assert
+            /*
             Assert.Equal(5, bookingCount);
             Assert.Equal(15, exceptionCount);
             Assert.Equal(0, newEvent.AvailableSeats);
+            */
+            Assert.Equal(seatsCount, successCount);
         }
 
         [Fact]

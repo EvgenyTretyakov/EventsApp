@@ -38,7 +38,7 @@ namespace EventService.IntegrationTests
             .Options;
 
             var context = new AppDbContext(options);
-            context.Database.EnsureCreated();
+            context.Database.Migrate();
             return context;
         }
 
@@ -53,6 +53,23 @@ namespace EventService.IntegrationTests
             catch (PostgresException ex)
             {
             }
+        }
+
+        [Fact]
+        public async Task Check_MigrationApplied()
+        {
+            await using var context = CreateContext();
+
+            var resultEvent = await context.Database.ExecuteSqlRawAsync(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'Event'");
+            var resultBooking = await context.Database.ExecuteSqlRawAsync(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'Booking'");
+            var resultFK = await context.Database.ExecuteSqlRawAsync(
+                "SELECT 1 FROM information_schema.table_constraints WHERE constraint_type = 'FOREIGN KEY' AND table_schema = 'public' AND table_name = 'Booking'");
+
+            Assert.Equal(1, resultEvent);
+            Assert.Equal(1, resultBooking);
+            Assert.Equal(1, resultFK);
         }
 
         [Fact]

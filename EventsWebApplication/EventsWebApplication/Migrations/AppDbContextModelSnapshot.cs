@@ -44,7 +44,7 @@ namespace EventsWebApplication.Migrations
 
                     b.HasIndex("EventId");
 
-                    b.ToTable("Booking", (string)null);
+                    b.ToTable("booking", (string)null);
                 });
 
             modelBuilder.Entity("EventsWebApplication.Models.Event", b =>
@@ -73,7 +73,7 @@ namespace EventsWebApplication.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Event", (string)null);
+                    b.ToTable("event", (string)null);
                 });
 
             modelBuilder.Entity("EventsWebApplication.Models.Booking", b =>
