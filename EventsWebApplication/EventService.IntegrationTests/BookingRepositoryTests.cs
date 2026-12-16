@@ -37,7 +37,7 @@ namespace EventService.IntegrationTests
             .Options;
 
             var context = new AppDbContext(options);
-            context.Database.EnsureCreated();
+            context.Database.Migrate();
             return context;
         }
 
@@ -47,11 +47,31 @@ namespace EventService.IntegrationTests
             try
             {
                 await context.Database.ExecuteSqlRawAsync(
-                    "TRUNCATE TABLE Event RESTART IDENTITY CASCADE;");
+                    "TRUNCATE TABLE booking RESTART IDENTITY CASCADE;\nTRUNCATE TABLE event RESTART IDENTITY CASCADE;");
             }
             catch (PostgresException ex)
             {
             }
+        }
+
+        [Fact]
+        public async Task Check_MigrationApplied()
+        {
+            await using var context = CreateContext();
+
+            var resultEvent = await context.Database.SqlQueryRaw<int>(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'event'")
+                .ToListAsync();
+            var resultBooking = await context.Database.SqlQueryRaw<int>(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'booking'")
+                .ToListAsync();
+            var resultFK = await context.Database.SqlQueryRaw<int>(
+                "SELECT 1 FROM information_schema.table_constraints WHERE constraint_type = 'FOREIGN KEY' AND table_schema = 'public' AND table_name = 'booking'")
+                .ToListAsync();
+
+            Assert.Single(resultEvent);
+            Assert.Single(resultBooking);
+            Assert.Single(resultFK);
         }
 
         [Fact]

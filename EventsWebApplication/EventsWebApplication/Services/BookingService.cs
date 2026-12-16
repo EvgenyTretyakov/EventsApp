@@ -14,7 +14,7 @@ namespace EventsWebApplication.Services
         private readonly IEventService _eventService;
         private readonly IBookingRepository _bookingRepository;
 
-        private readonly SemaphoreSlim _semaphore = new SemaphoreSlim(1, 1);
+        public static SemaphoreSlim _semaphore = new SemaphoreSlim(1, 1);
 
         public BookingService(IEventService eventService, IBookingRepository bookingRepository)
         {
@@ -27,7 +27,8 @@ namespace EventsWebApplication.Services
             var evnt = _eventService.GetEvent(eventId);
             Booking newBooking = null;
 
-            await _semaphore.WaitAsync();
+            //await _semaphore.WaitAsync();
+            await BlockingService.semaphore.WaitAsync();
             
             try
             {
@@ -44,7 +45,8 @@ namespace EventsWebApplication.Services
             }
             finally
             {
-                _semaphore.Release();
+                //_semaphore.Release();
+                BlockingService.semaphore.Release();
             }
             
             return newBooking;

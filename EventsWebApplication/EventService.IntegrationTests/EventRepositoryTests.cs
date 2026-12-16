@@ -48,7 +48,7 @@ namespace EventService.IntegrationTests
             try
             {
                 await context.Database.ExecuteSqlRawAsync(
-                    "TRUNCATE TABLE Event RESTART IDENTITY CASCADE;");
+                    "TRUNCATE TABLE event RESTART IDENTITY CASCADE;");
             }
             catch (PostgresException ex)
             {
@@ -60,16 +60,19 @@ namespace EventService.IntegrationTests
         {
             await using var context = CreateContext();
 
-            var resultEvent = await context.Database.ExecuteSqlRawAsync(
-                "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'Event'");
-            var resultBooking = await context.Database.ExecuteSqlRawAsync(
-                "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'Booking'");
-            var resultFK = await context.Database.ExecuteSqlRawAsync(
-                "SELECT 1 FROM information_schema.table_constraints WHERE constraint_type = 'FOREIGN KEY' AND table_schema = 'public' AND table_name = 'Booking'");
+            var resultEvent = await context.Database.SqlQueryRaw<int>(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'event'")
+                .ToListAsync();
+            var resultBooking = await context.Database.SqlQueryRaw<int>(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'booking'")
+                .ToListAsync();
+            var resultFK = await context.Database.SqlQueryRaw<int>(
+                "SELECT 1 FROM information_schema.table_constraints WHERE constraint_type = 'FOREIGN KEY' AND table_schema = 'public' AND table_name = 'booking'")
+                .ToListAsync();
 
-            Assert.Equal(1, resultEvent);
-            Assert.Equal(1, resultBooking);
-            Assert.Equal(1, resultFK);
+            Assert.Single(resultEvent);
+            Assert.Single(resultBooking);
+            Assert.Single(resultFK);
         }
 
         [Fact]
