@@ -14,8 +14,6 @@ namespace EventsWebApplication.Services
         private readonly IEventService _eventService;
         private readonly IBookingRepository _bookingRepository;
 
-        public static SemaphoreSlim _semaphore = new SemaphoreSlim(1, 1);
-
         public BookingService(IEventService eventService, IBookingRepository bookingRepository)
         {
             _eventService = eventService;
@@ -24,14 +22,14 @@ namespace EventsWebApplication.Services
 
         public async Task<Booking> CreateBookingAsync(Guid eventId)
         {
-            var evnt = _eventService.GetEvent(eventId);
             Booking newBooking = null;
 
-            //await _semaphore.WaitAsync();
             await BlockingService.semaphore.WaitAsync();
             
             try
             {
+                var evnt = _eventService.GetEvent(eventId);
+
                 if (!evnt.TryReserveSeats())
                 {
                     throw new NoAvailableSeatsException("No available seats for this event");
@@ -45,7 +43,6 @@ namespace EventsWebApplication.Services
             }
             finally
             {
-                //_semaphore.Release();
                 BlockingService.semaphore.Release();
             }
             

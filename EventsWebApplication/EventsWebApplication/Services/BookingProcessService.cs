@@ -68,10 +68,15 @@ namespace EventsWebApplication.Services
 
                     evnt = eventRepo.GetList().FirstOrDefault(x => x.Id == booking.EventId);
 
-                    booking.Confirm();
-
                     var bookingRepo = scope.ServiceProvider.GetRequiredService<IBookingRepository>();
-                    bookingRepo.Update(booking);
+                    
+                    var bookingData = bookingRepo.GetList().FirstOrDefault(x => x.Id == booking.Id);
+
+                    if (bookingData != null)
+                    {
+                        bookingData.Confirm();
+                        bookingRepo.Update(bookingData);
+                    }
                 }
 
             }

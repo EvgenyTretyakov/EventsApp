@@ -190,7 +190,9 @@ namespace EventService.Tests
             await Task.Delay(10000);
             await _bookingProcessService.StopAsync(new CancellationToken());
 
-            booking = await _bookingService.GetBookingByIdAsync(id);
+            using var verifyScope = _serviceProvider.CreateScope();
+            var verifyBookingService = verifyScope.ServiceProvider.GetRequiredService<IBookingService>();
+            booking = await verifyBookingService.GetBookingByIdAsync(id);
             var status2 = booking?.Status;
 
             //Assert
@@ -346,11 +348,10 @@ namespace EventService.Tests
             );
             var bookingCount = 0;
             var exceptionCount = 0;
-            const int concurrentRequests = 20;
 
             //Act
             await _eventService.AddAsync(newEvent);
-            /*
+            
             await Parallel.ForAsync(0, 20, async(i, token) =>
             {
                 await Task.Delay(1000);
@@ -367,33 +368,10 @@ namespace EventService.Tests
                     Interlocked.Increment(ref exceptionCount);
                 }
             });
-            */
-            var tasks = Enumerable.Range(0, concurrentRequests)
-            .Select(_ => Task.Run(async () =>
-            {
-                using var scope = _serviceProvider.CreateScope();
-                var bookingService = scope.ServiceProvider.GetRequiredService<IBookingService>();
-                try
-                {
-                    await bookingService.CreateBookingAsync(eventId);
-                    return true;
-                }
-                catch (NoAvailableSeatsException)
-                {
-                    return false;
-                }
-            }));
-
-            var results = await Task.WhenAll(tasks);
-            var successCount = results.Count(result => result == true);
-
+            
             //Assert
-            /*
             Assert.Equal(5, bookingCount);
             Assert.Equal(15, exceptionCount);
-            Assert.Equal(0, newEvent.AvailableSeats);
-            */
-            Assert.Equal(seatsCount, successCount);
         }
 
         [Fact]
