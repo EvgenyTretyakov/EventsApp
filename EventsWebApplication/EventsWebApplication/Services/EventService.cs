@@ -3,24 +3,24 @@ using System.ComponentModel.DataAnnotations;
 
 using EventsWebApplication.Models;
 using EventsWebApplication.Exceptions;
-using EventsWebApplication.DataAccess;
 using EventsWebApplication.Services.Interfaces;
+using EventsWebApplication.Repositories.Interfaces;
 
 namespace EventsWebApplication.Services
 {
     public class EventService : IEventService
     {
-        private readonly AppDbContext _context;
+        private readonly IEventRepository _eventRepository;
 
-        public EventService(AppDbContext context)
+        public EventService(IEventRepository eventRepository)
         {
-            _context = context;
+            _eventRepository = eventRepository;
         }
 
         //Метод добавления нового события
         public async Task AddAsync(Event newEvnt)
         {
-            var sameEvent = _context.Events.FirstOrDefault(x =>
+            var sameEvent = _eventRepository.GetList().FirstOrDefault(x =>
                 x.Title == newEvnt.Title &&
                 x.StartAt == newEvnt.StartAt &&
                 x.EndAt == newEvnt.EndAt &&
@@ -41,8 +41,7 @@ namespace EventsWebApplication.Services
 
                 newEvnt.Id = newEvnt.Id != Guid.Empty ? newEvnt.Id : Guid.NewGuid();
 
-                await _context.Events.AddAsync(newEvnt);
-                await _context.SaveChangesAsync();
+                await _eventRepository.AddAsync(newEvnt);
             }
             else
             {
@@ -53,15 +52,14 @@ namespace EventsWebApplication.Services
         //Метод удаления события
         public async Task<bool> DeleteAsync(Guid id)
         {
-            var existEvent = await _context.Events.FirstOrDefaultAsync(x => x.Id == id);
+            var existEvent = await _eventRepository.GetList().FirstOrDefaultAsync(x => x.Id == id);
 
             if (existEvent == null)
             {
                 throw new NotFoundException("Событие не найдено.");
             }
 
-            _context.Events.Remove(existEvent);
-            await _context.SaveChangesAsync();
+            await _eventRepository.DeleteAsync(existEvent);
 
             return await Task.FromResult<bool>(true);
         }
@@ -69,7 +67,7 @@ namespace EventsWebApplication.Services
         //Метод получения всех событий
         public PagedResult<Event> GetAll(string? title, DateTime? from, DateTime? to, int? page = 1, int? pageSize = 10)
         {
-            var eventsFiltered = _context.Events.AsEnumerable();
+            var eventsFiltered = _eventRepository.GetList().AsEnumerable();
 
             if (!string.IsNullOrEmpty(title))
             {
@@ -103,7 +101,7 @@ namespace EventsWebApplication.Services
         //Метод получения события по идентификатору
         public Event GetEvent(Guid id)
         {
-            var eventData = _context.Events.FirstOrDefault(x => x.Id == id);
+            var eventData = _eventRepository.GetList().FirstOrDefault(x => x.Id == id);
 
             if (eventData == null)
             {
@@ -116,7 +114,7 @@ namespace EventsWebApplication.Services
         //Метод изменения информации события
         public void Update(Guid id, Event newEvnt)
         {
-            var oldEvnt = _context.Events.FirstOrDefault(x => x.Id == id);
+            var oldEvnt = _eventRepository.GetList().FirstOrDefault(x => x.Id == id);
             if (oldEvnt == null)
             {
                 throw new NotFoundException("Событие не найдено.");
@@ -140,8 +138,7 @@ namespace EventsWebApplication.Services
                 oldEvnt.EndAt = newEvnt.EndAt;
                 oldEvnt.AvailableSeats = newEvnt.AvailableSeats;
 
-                _context.Events.Update(oldEvnt);
-                _context.SaveChanges();
+                _eventRepository.Update(oldEvnt);
             }
         }
     }

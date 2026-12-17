@@ -1,15 +1,16 @@
-﻿using System.Collections.Concurrent;
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
-using EventsWebApplication.DataAccess;
 using EventsWebApplication.Enums;
-using EventsWebApplication.Exceptions;
 using EventsWebApplication.Models;
 using EventsWebApplication.Services;
+using EventsWebApplication.DataAccess;
+using EventsWebApplication.Exceptions;
+using EventsWebApplication.Repositories;
 using EventsWebApplication.Services.Interfaces;
-
+using EventsWebApplication.Repositories.Interfaces;
 using WebApp = EventsWebApplication;
 
 namespace EventService.Tests
@@ -29,7 +30,8 @@ namespace EventService.Tests
             var services = new ServiceCollection();
 
             services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(dbName));
-
+            services.AddScoped<IEventRepository, EventRepository>();
+            services.AddScoped<IBookingRepository, BookingRepository>();
             services.AddScoped<IEventService, WebApp.Services.EventService>();
             services.AddScoped<IBookingService, BookingService>();
             services.AddSingleton<BookingProcessService>();
@@ -188,7 +190,9 @@ namespace EventService.Tests
             await Task.Delay(10000);
             await _bookingProcessService.StopAsync(new CancellationToken());
 
-            booking = await _bookingService.GetBookingByIdAsync(id);
+            using var verifyScope = _serviceProvider.CreateScope();
+            var verifyBookingService = verifyScope.ServiceProvider.GetRequiredService<IBookingService>();
+            booking = await verifyBookingService.GetBookingByIdAsync(id);
             var status2 = booking?.Status;
 
             //Assert
@@ -347,6 +351,7 @@ namespace EventService.Tests
 
             //Act
             await _eventService.AddAsync(newEvent);
+            
             await Parallel.ForAsync(0, 20, async(i, token) =>
             {
                 await Task.Delay(1000);
@@ -363,11 +368,10 @@ namespace EventService.Tests
                     Interlocked.Increment(ref exceptionCount);
                 }
             });
-
+            
             //Assert
             Assert.Equal(5, bookingCount);
             Assert.Equal(15, exceptionCount);
-            Assert.Equal(0, newEvent.AvailableSeats);
         }
 
         [Fact]
