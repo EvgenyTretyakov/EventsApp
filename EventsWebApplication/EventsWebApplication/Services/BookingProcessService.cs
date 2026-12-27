@@ -1,7 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 
 using EventsWebApplication.Models;
-using EventsWebApplication.DataAccess;
+using EventsWebApplication.Repositories.Interfaces;
 
 
 namespace EventsWebApplication.Services
@@ -29,9 +29,9 @@ namespace EventsWebApplication.Services
                 {
                     using (var scope = _scopeFactory.CreateScope())
                     {
-                        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                        var bookingRep = scope.ServiceProvider.GetRequiredService<IBookingRepository>();
 
-                        var pendingBookings = await context.Bookings
+                        var pendingBookings = await bookingRep.GetList()
                             .Where(x => x.Status == Enums.BookingStatusEnum.Pending).ToListAsync();
                         var tasks = pendingBookings.Select(booking => ProcessBookingAsync(booking, stoppingToken));
 
@@ -64,14 +64,19 @@ namespace EventsWebApplication.Services
             {
                 using (var scope = _scopeFactory.CreateScope())
                 {
-                    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    var eventRepo = scope.ServiceProvider.GetRequiredService<IEventRepository>();
 
-                    evnt = context.Events.FirstOrDefault(x => x.Id == booking.EventId);
+                    evnt = eventRepo.GetList().FirstOrDefault(x => x.Id == booking.EventId);
 
-                    booking.Confirm();
+                    var bookingRepo = scope.ServiceProvider.GetRequiredService<IBookingRepository>();
+                    
+                    var bookingData = bookingRepo.GetList().FirstOrDefault(x => x.Id == booking.Id);
 
-                    context.Bookings.Update(booking);
-                    await context.SaveChangesAsync();
+                    if (bookingData != null)
+                    {
+                        bookingData.Confirm();
+                        bookingRepo.Update(bookingData);
+                    }
                 }
 
             }
@@ -83,19 +88,18 @@ namespace EventsWebApplication.Services
             {
                 using (var scope = _scopeFactory.CreateScope())
                 {
-                    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                    var bookingRepo = scope.ServiceProvider.GetRequiredService<IBookingRepository>();
 
                     booking.Reject();
 
-                    context.Bookings.Update(booking);
-                    await context.SaveChangesAsync();
+                    bookingRepo.Update(booking);
 
                     if (evnt != null)
                     {
                         evnt.ReleaseSeats();
 
-                        context.Events.Update(evnt);
-                        await context.SaveChangesAsync();
+                        var eventRepo = scope.ServiceProvider.GetRequiredService<IEventRepository>();
+                        eventRepo.Update(evnt);
                     }
                 }
 

@@ -1,12 +1,14 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using System.ComponentModel.DataAnnotations;
+using Microsoft.Extensions.DependencyInjection;
 
-using EventsWebApplication.DataAccess;
-using EventsWebApplication.Exceptions;
 using EventsWebApplication.Models;
 using EventsWebApplication.Services;
+using EventsWebApplication.DataAccess;
+using EventsWebApplication.Exceptions;
+using EventsWebApplication.Repositories;
 using EventsWebApplication.Services.Interfaces;
+using EventsWebApplication.Repositories.Interfaces;
 using WebApp = EventsWebApplication;
 
 
@@ -36,6 +38,8 @@ namespace EventService.Tests
             var services = new ServiceCollection();
 
             services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(dbName));
+            services.AddScoped<IEventRepository, EventRepository>();
+            services.AddScoped<IBookingRepository, BookingRepository>();
             services.AddScoped<IEventService, WebApp.Services.EventService>();
             services.AddScoped<IBookingService, BookingService>();
 

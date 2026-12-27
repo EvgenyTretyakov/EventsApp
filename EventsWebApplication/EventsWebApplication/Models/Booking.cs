@@ -33,13 +33,13 @@ namespace EventsWebApplication.Models
         public void Confirm()
         {
             Status = BookingStatusEnum.Confirmed;
-            ProcessedAt = DateTime.Now;
+            ProcessedAt = DateTime.UtcNow;
         }
 
         public void Reject()
         {
             Status = BookingStatusEnum.Rejected;
-            ProcessedAt = DateTime.Now;
+            ProcessedAt = DateTime.UtcNow;
 
             var evnt = _eventService?.GetEvent(EventId);
             evnt?.ReleaseSeats();

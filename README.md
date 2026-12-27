@@ -21,7 +21,8 @@ dotnet build - для сборки,
 dotnet run - для запуска.
 
 #Запуск тестов
-1. Перейдите через компндную строку в ..\EventsApp\EventsWebApplication\EventService.Tests
+1. Перейдите через компндную строку в ..\EventsApp\EventsWebApplication\EventService.Tests или
+для интегрционных тестов в ..\EventsApp\EventsWebApplication\EventService.IntegrationTests(для их запуска нужен Docker)
 2. Выполните команду: dotnet test.
 
 # Импользование
@@ -115,3 +116,7 @@ Rejected - бронь отклонена
 не мешали друг другу
 - SimaphoreSlim - примитив синхронизации, который ограничивает количество потоков,
 одновременно имеющих доступ к ресурсу
+
+# Cхема управляется миграциями EF Core
+- команда для создания миграции: dotnet ef migrations add InitialCreate
+- применение миграции в Program.cs(42): db.Database.Migrate();

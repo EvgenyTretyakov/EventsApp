@@ -10,7 +10,7 @@ namespace EventsWebApplication.DataAccess.Configurations
         public void Configure(EntityTypeBuilder<Booking> builder)
         {
             builder
-                .ToTable("Booking")
+                .ToTable("booking")
                 .HasKey("Id");
         }
     }

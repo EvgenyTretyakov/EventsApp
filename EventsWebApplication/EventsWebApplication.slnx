@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="EventService.IntegrationTests/EventService.IntegrationTests.csproj" Id="9536a87a-1fdd-4492-b09c-48e92c99085b" />
   <Project Path="EventService.Tests/EventService.Tests.csproj" Id="ee794a3d-703e-4e0a-88ff-380320a148f3" />
   <Project Path="EventsWebApplication/EventsWebApplication.csproj" />
 </Solution>
